@@ -1,0 +1,33 @@
+# =============================================================================
+#  FAST profile: same pipeline, cheaper RR / DDG-DA retraining. Use when the paper
+#  profile is too slow (e.g. CPU, or a quick first pass on GPU). Deviations:
+#   - RR/DDG-DA: each 20-day task warm-starts from the previous task's model and does
+#     one pass over 250 trading days resampled from the sliding train window
+#     (RR: uniform; DDG-DA: proportional to the meta-model's sample weights).
+#   - base training capped at 15 epochs (early stop 5); Transformer FFN width 256.
+# =============================================================================
+base: paper.yaml
+profile: fast
+
+models:
+  transformer: {dim_feedforward: 256}
+
+train:
+  lstm:        {n_epochs: 15, early_stop: 5}
+  gru:         {n_epochs: 15, early_stop: 5}
+  transformer: {n_epochs: 15, early_stop: 5}
+
+methods:
+  rr:
+    warm_start: true
+    resample_days: 250
+    max_epochs: 1          # after the first task (which trains fully, see run_rolling)
+    early_stop: 1
+  incremental:
+    n_epochs: 30
+    early_stop: 5
+  metada:
+    n_epochs: 20
+    early_stop: 3
+
+seeds: [0]

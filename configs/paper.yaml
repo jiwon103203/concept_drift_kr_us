@@ -1,0 +1,83 @@
+# =============================================================================
+#  PAPER profile: settings follow the two papers / Qlib reference implementations
+#  as closely as possible. Intended for a GPU machine.
+#    - DDG-DA (Li et al., AAAI 2022) + Qlib examples/benchmarks_dynamic
+#    - MetaDA (Huang et al., 2024) / DoubleAdapt (Zhao et al., KDD 2023)
+#    - Forecasters: Qlib benchmark LSTM / GRU / Transformer on Alpha360
+# =============================================================================
+profile: paper
+
+data:
+  data_dir: data
+  feature_start: "2011-06-01"     # lookback buffer for 60-day Alpha360 windows
+  train: ["2012-01-01", "2019-12-31"]
+  valid: ["2020-01-01", "2021-12-31"]
+  test:  ["2022-01-01", "2026-11-30"]
+  label_gap: 2                    # label(t) = close[t+2]/close[t+1]-1 -> fully known at close of t+2
+  label_norm: csrank              # training-label processor (Qlib Alpha360 default: CSRankNorm)
+  norm_fit_samples: 500000        # RobustZScoreNorm median/MAD fitted on (a sample of) the train segment
+  calendar_min_frac: 0.5          # a date is a trading day if >=50% of the locally-active stocks traded
+
+models:
+  lstm:        {d_feat: 6, hidden_size: 64, num_layers: 2, dropout: 0.0}
+  gru:         {d_feat: 6, hidden_size: 64, num_layers: 2, dropout: 0.0}
+  transformer: {d_feat: 6, d_model: 64, nhead: 2, num_layers: 2, dropout: 0.0, dim_feedforward: 2048}
+
+# Qlib benchmark hyper-parameters (workflow_config_*_Alpha360.yaml + model defaults)
+train:
+  lstm:        {lr: 0.001,  batch_size: 800,  n_epochs: 200, early_stop: 20, weight_decay: 0.0}
+  gru:         {lr: 0.001,  batch_size: 800,  n_epochs: 200, early_stop: 20, weight_decay: 0.0}
+  transformer: {lr: 0.0001, batch_size: 2048, n_epochs: 100, early_stop: 5,  weight_decay: 0.001}
+  grad_clip_value: 3.0
+  eval_batch_size: 4096           # inference batch (memory only)
+
+methods:
+  rr:                       # Periodically Rolling Retrain (Qlib RollingGen ROLL_SD)
+    step: 20                # retrain every 20 trading days
+    warm_start: false       # paper: every task trains a new model from scratch
+    resample_days: null     # null: use the whole sliding train window
+    max_epochs: null        # null: use train.<model>.n_epochs
+  ddgda:
+    step: 20
+    hist_step_n: 30         # 30 x 20 days of IC history as meta input
+    proxy_topk_features: 30 # LightGBM top-30 features for the linear proxy model
+    lgb_fit_samples: 300000
+    clip_weight: 2.0
+    clip_method: tanh
+    alpha: 0.01             # ridge of the closed-form proxy
+    lr: 0.001
+    max_epoch: 30
+    ic_skip_size: 50        # days with fewer stocks are skipped in the IC loss (auto-capped at N/2)
+    seed: 43
+  incremental:              # shared by il / doubleadapt / metada
+    step: 15                # MetaDA: T_ada = 15 trading days
+    lr: 0.001               # eta  (forecaster; inner step and online/outer step)
+    lr_adapter: 0.01        # eta_a (data/label adapters)
+    n_epochs: 200
+    early_stop: 10
+    pretrain_init: false    # MetaDA: forecaster learns the training tasks from scratch
+    num_head: 8             # N projections in data/label adapters
+    temperature: 10.0       # softmax temperature (omega / tau)
+    label_adapter_hidden: 32
+    reg_label: 0.5          # R_la = 1/2 * ||Gamma - Gamma~||^2  (Eq. 16)
+    adapter_zero_init: false
+    chunk_size: {lstm: 8192, gru: 8192, transformer: 2048}  # memory only; results identical to full batch
+  metada:
+    lookback: 10            # L: length of task-embedding sequence (not given in paper)
+    kappa: 80               # reliability percentile
+    margin: 1.0             # gamma of triplet loss
+    attn_hidden: 32         # p in Eq. 5 (not given in paper)
+    lr: 0.001               # eta_t
+    n_epochs: 50
+    early_stop: 5
+
+backtest:                   # Qlib TopkDropoutStrategy (topk=50, n_drop=5 on CSI300) scaled to universe size
+  topk_ratio: 0.1667
+  n_drop_ratio: 0.1
+  open_cost: 0.0005
+  close_cost: 0.0015
+
+seeds: [0, 1, 2, 3, 4]
+markets: [kospi200, kosdaq150, sp500, ndx100, sox]
+model_names: [lstm, gru, transformer]
+method_names: [rr, ddgda, il, doubleadapt, metada]

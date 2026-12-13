@@ -1,0 +1,31 @@
+# =============================================================================
+#  SMOKE profile: end-to-end correctness check in minutes on CPU. NOT for results.
+#  Short test window (4 months), tiny epoch budgets, small Transformer FFN.
+# =============================================================================
+base: paper.yaml
+profile: smoke
+
+data:
+  test: ["2022-01-01", "2022-04-30"]
+  norm_fit_samples: 100000
+
+models:
+  transformer: {dim_feedforward: 128}
+
+train:
+  lstm:        {n_epochs: 2, early_stop: 1, batch_size: 2000}
+  gru:         {n_epochs: 2, early_stop: 1, batch_size: 2000}
+  transformer: {n_epochs: 2, early_stop: 1, batch_size: 2000}
+
+methods:
+  ddgda:
+    max_epoch: 3
+    lgb_fit_samples: 50000
+  incremental:
+    n_epochs: 2
+    early_stop: 1
+  metada:
+    n_epochs: 2
+    early_stop: 1
+
+seeds: [0]

@@ -1,0 +1,9 @@
+# data: re-download with `python -m cdexp.data_fetch`, or use the data snapshot zip
+data/
+# run outputs
+results/
+report/
+dist/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
