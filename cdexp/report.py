@@ -148,7 +148,7 @@ def fig_cum_excess(df, daily, out):
             _style(ax)
     handles = [Line2D([0], [0], color=color[me], linewidth=2, label=METHOD_LABEL[me]) for me in methods]
     fig.legend(handles=handles, loc="upper center", ncol=len(methods), frameon=False, fontsize=9)
-    fig.supylabel("Cumulative excess return vs. equal-weight universe (with cost, sum)", fontsize=9, color=TEXT2)
+    fig.supylabel("Cum. excess return vs EW universe", fontsize=9, color=TEXT2)
     fig.tight_layout(rect=(0, 0, 1, 1 - 0.45 / fig.get_figheight()))
     fig.savefig(out, dpi=160)
     plt.close(fig)
